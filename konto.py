@@ -47,6 +47,7 @@ import re
 import sys
 import urllib.error
 import urllib.request
+import uuid
 from pathlib import Path
 
 # Eigenes Verzeichnis sicherstellen: im isolierten Modus (python3 -I) steht es nicht
@@ -60,19 +61,29 @@ SITZUNG = Path(
 )
 CART_API = f"{fp.BASIS}/webshop-cart-api/api"
 
-# Die Oberfläche setzt diesen Wert, wenn sie nicht weiß, woher ein Artikel kam
-# (im Bundle: Fallback "Unknown"). Wir tun nicht so, als wäre ein Klick passiert.
-HERKUNFT = "Unknown"
+# `origin` ist ein Enum, kein Text: 0=Unknown, 1=ProductRangeView, 2=ProductDetailPage,
+# 3=ArticleSearch, … 15=Favorites, 16=Cart. Wir senden 0 — der Shop benutzt denselben
+# Wert, wenn er die Herkunft nicht kennt. Einen Klick vorzutäuschen wäre gelogen.
+HERKUNFT = 0
 
 # Was aus dem cURL-Aufruf übernommen wird. Mehr nicht — insbesondere keine
 # Tracking-Kennungen, die der Shop zur Wiedererkennung mitschickt.
 GEBRAUCHT = {
     "cookie": "Sitzung",
-    "ocp-apim-subscription-key": "Abo-Schlüssel des Shop-Clients",
     "cart-id": "Warenkorb-Kennung",
     "x-fp-frontend-version": "Frontend-Version",
+    "x-instance": "Shop-Instanz",
+    # Gemessen am 05.12.2026: Der Warenkorb-Dienst verlangt KEINEN Abo-Schlüssel — die
+    # Sitzung genügt. Anders als Lieferfenster und Empfehlungen, die am Gateway hängen.
+    # Wird einer mitgeliefert, nehmen wir ihn mit; nötig ist er nicht.
+    "ocp-apim-subscription-key": "Abo-Schlüssel (optional, für den Warenkorb nicht nötig)",
 }
-PFLICHT = ("cookie", "ocp-apim-subscription-key")
+PFLICHT = ("cookie",)
+
+# Diese beiden erzeugt die Oberfläche pro Anfrage neu. Aus einem Mitschnitt übernommen
+# wären sie ein Fehler: Ein wiederholter Idempotenz-Schlüssel lässt den Server die
+# Anfrage verwerfen, und zwar still — „es passiert nichts" ohne Fehlermeldung.
+FRISCH_JE_ANFRAGE = ("idempotency-key", "x-correlation-id")
 
 
 class KeineSitzung(RuntimeError):
@@ -100,6 +111,15 @@ def aus_curl_lesen(pfad: Path) -> dict[str, str]:
         m = re.search(r"""-b\s+(['"])(.+?)\1""", text, re.S)
         if m:
             kopf["cookie"] = m.group(2).strip()
+
+    # Hinweis geben, wenn die kopierte Anfrage nicht vom Warenkorb-Dienst stammt.
+    ziel = re.search(r"""(?:curl|--url)\s+(['"]?)(https?://[^\s'"]+)""", text)
+    if ziel and "webshop-cart-api" not in ziel.group(2):
+        print(
+            f"Hinweis: Die kopierte Anfrage ging an {ziel.group(2)[:70]} —\n"
+            "  die Sitzung passt meist trotzdem, aber `cart-id` fehlt dann oft.",
+            file=sys.stderr,
+        )
 
     fehlt = [n for n in PFLICHT if n not in kopf]
     if fehlt:
@@ -136,6 +156,24 @@ def sitzung_laden() -> dict[str, str]:
     return kopf
 
 
+def lager_bestimmen(plz: str | None) -> int:
+    """Lager aus --plz, sonst aus der gemerkten Sitzung. Einmal angeben genügt."""
+    kopf = sitzung_laden()
+    if plz:
+        gebiet = fp.liefergebiet(plz)
+        if not gebiet:
+            raise RuntimeError(f"Flaschenpost liefert nicht nach {plz}")
+        kopf["lager"] = str(gebiet.lager)
+        sitzung_speichern(kopf)
+        return gebiet.lager
+    if kopf.get("lager"):
+        return int(kopf["lager"])
+    raise RuntimeError(
+        "Lager unbekannt: einmal `--plz <deine PLZ>` mitgeben, dann wird es gemerkt.\n"
+        "Alternativ `--sku <nummer>:<menge>` nutzen, das braucht keinen Katalog."
+    )
+
+
 # ---------------------------------------------------------------- HTTP
 
 
@@ -157,12 +195,18 @@ def _aufruf(methode: str, pfad: str, nutzlast: object | None = None) -> object:
         "Accept": "application/json",
         "Content-Type": "application/json",
         "Cookie": kopf["cookie"],
-        "Ocp-Apim-Subscription-Key": kopf["ocp-apim-subscription-key"],
+        # Jede Anfrage bekommt eigene Kennungen, nie die aus dem Mitschnitt.
+        "idempotency-key": str(uuid.uuid4()),
+        "x-correlation-id": str(uuid.uuid4()),
     }
-    if kopf.get("cart-id"):
-        kopfzeilen["cart-id"] = kopf["cart-id"]
-    if kopf.get("x-fp-frontend-version"):
-        kopfzeilen["X-fp-frontend-version"] = kopf["x-fp-frontend-version"]
+    for name, ziel in (
+        ("cart-id", "cart-id"),
+        ("x-fp-frontend-version", "X-fp-frontend-version"),
+        ("x-instance", "x-instance"),
+        ("ocp-apim-subscription-key", "Ocp-Apim-Subscription-Key"),
+    ):
+        if kopf.get(name):
+            kopfzeilen[ziel] = kopf[name]
 
     daten = None if nutzlast is None else json.dumps(nutzlast).encode()
     anfrage = urllib.request.Request(
@@ -193,7 +237,7 @@ def _aufruf(methode: str, pfad: str, nutzlast: object | None = None) -> object:
 def warenkorb() -> object:
     """Der Shop kennt zwei Fassungen, je nach Schalter `cc_useLoginService`."""
     fehler = []
-    for pfad in ("v2/cart", "cart"):
+    for pfad in ("v3/cart", "v2/cart", "cart"):
         try:
             return _aufruf("GET", pfad)
         except RuntimeError as e:
@@ -201,18 +245,31 @@ def warenkorb() -> object:
     raise RuntimeError("Warenkorb nicht lesbar —\n  " + "\n  ".join(fehler))
 
 
+def sku_aufloesen(lager: int, nummern: list[str]) -> dict[str, fp.Produkt]:
+    """Katalognummer -> Produkt (mit SKU, Name und Preis), damit nichts Falsches reingeht."""
+    shop = fp.Flaschenpost(lager)
+    gefunden = {p.key: p for p in shop.artikel(*nummern)}
+    fehlt = [n for n in nummern if n not in gefunden]
+    if fehlt:
+        raise RuntimeError(f"nicht im Katalog von Lager {lager}: {', '.join(fehlt)}")
+    return gefunden
+
+
 def positionen_setzen(wuensche: list[tuple[str, int]]) -> object:
-    """[(artikelnummer, gesamtmenge)] — Menge 0 entfernt die Position.
+    """[(sku, gesamtmenge)] — Menge 0 entfernt die Position.
 
     Der Dienst nimmt die **Gesamtmenge** (`quantityTotal`), nicht einen Zuwachs: Zweimal
     dasselbe zu schicken verdoppelt also nichts. Das ist angenehm beim Wiederholen.
     """
+    # articleId ist eine ZAHL und zwar die SKU — nicht die Artikelnummer aus dem Katalog.
+    # Beides sieht gleich aus (fünfstellig) und trifft verschiedene Artikel: Katalognummer
+    # 26737 ist „Banane Chiquita", deren SKU 30420 lautet. Verwechslung = stiller Fehlgriff.
     positionen = [
-        {"articleId": str(nr), "origin": HERKUNFT, "quantityTotal": int(menge)}
-        for nr, menge in wuensche
+        {"articleId": int(sku), "origin": HERKUNFT, "quantityTotal": int(menge)}
+        for sku, menge in wuensche
     ]
     fehler = []
-    for pfad in ("v2/addCartPositions", "addCartPositions"):
+    for pfad in ("v3/addCartPositions", "v2/addCartPositions", "addCartPositions"):
         try:
             return _aufruf("POST", pfad, {"positions": positionen})
         except RuntimeError as e:
@@ -239,20 +296,29 @@ def _posten(korb: object) -> list[dict]:
 
 
 def korb_zeigen(korb: object) -> None:
+    """Der Warenkorb ist ein commercetools-Objekt: `lineItems` mit `productKey`,
+    `variant.sku`, `quantity` und `totalPrice`; die Summe steht oben in `totalPrice`."""
     posten = _posten(korb)
     if not posten:
-        print("Warenkorb leer (oder unbekanntes Format — `--json` zeigt die Rohantwort).")
+        print("  (leer — oder unbekanntes Format; `--json` zeigt die Rohantwort)")
         return
+
     for p in posten:
-        nr = p.get("articleId") or p.get("article_id") or p.get("sku") or "?"
-        name = p.get("name") or p.get("articleName") or ""
+        nummer = p.get("productKey") or p.get("articleId") or "?"
+        sku = (p.get("variant") or {}).get("sku") or ""
+        name = p.get("name") or ""
         if isinstance(name, dict):
             name = name.get("de-DE") or ""
-        menge = p.get("quantity") or p.get("quantityTotal") or p.get("amount") or "?"
-        preis = p.get("price") or p.get("totalPrice") or {}
-        cent = preis.get("centAmount") if isinstance(preis, dict) else None
+        menge = p.get("quantity") or p.get("quantityTotal") or "?"
+        cent = (p.get("totalPrice") or {}).get("centAmount")
         betrag = f"{cent / 100:7.2f} €" if isinstance(cent, int) else ""
-        print(f"  {str(nr):>7}  {str(name)[:40]:42} ×{str(menge):>3}  {betrag}")
+        print(f"  {str(nummer):>7} / {sku:<6} {str(name)[:34]:36} ×{str(menge):>3} {betrag}")
+
+    if isinstance(korb, dict):
+        summe = (korb.get("totalPrice") or {}).get("centAmount")
+        anzahl = korb.get("totalLineItemQuantity")
+        if isinstance(summe, int):
+            print(f"  {'Summe':>7}   {'':<6} {str(anzahl or '') + ' Artikel':36}     {summe / 100:7.2f} €")
 
 
 def _wunsch_parsen(angabe: str, standard: int = 1) -> tuple[str, int]:
@@ -276,6 +342,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--warenkorb", action="store_true", help="Warenkorb anzeigen")
     ap.add_argument("--hinzufuegen", nargs="+", metavar="NR[:MENGE]", help="Artikel in den Korb")
     ap.add_argument("--menge", nargs="+", metavar="NR:MENGE", help="Menge setzen, 0 entfernt")
+    ap.add_argument("--sku", nargs="+", metavar="SKU:MENGE",
+                    help="direkt per interner Nummer, ohne Katalog-Auflösung")
+    ap.add_argument("--plz", help="Lager bestimmen (einmal nötig, wird in der Sitzung gemerkt)")
     ap.add_argument("--json", action="store_true", help="Rohantwort ausgeben")
     args = ap.parse_args(argv)
 
@@ -308,15 +377,26 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             return 0
 
-        if args.hinzufuegen or args.menge:
-            wuensche = [_wunsch_parsen(a) for a in (args.hinzufuegen or [])]
-            wuensche += [_wunsch_parsen(a, standard=0) for a in (args.menge or [])]
+        if args.hinzufuegen or args.menge or args.sku:
+            katalog = [_wunsch_parsen(a) for a in (args.hinzufuegen or [])]
+            katalog += [_wunsch_parsen(a, standard=0) for a in (args.menge or [])]
+            wuensche = [_wunsch_parsen(a) for a in (args.sku or [])]
+
+            if katalog:
+                lager = lager_bestimmen(args.plz)
+                gefunden = sku_aufloesen(lager, [nr for nr, _ in katalog])
+                print("Aufgelöst (Katalognummer -> SKU):")
+                for nr, menge in katalog:
+                    prod = gefunden[nr]
+                    preis = "—" if prod.preis_eur is None else f"{prod.preis_eur:.2f} €"
+                    print(f"  {nr} -> {prod.sku}  {prod.name[:36]:38} {preis}  Menge {menge}")
+                    wuensche.append((prod.sku, menge))
+
             antwort = positionen_setzen(wuensche)
             if args.json:
                 print(json.dumps(antwort, ensure_ascii=False, indent=2))
             else:
-                for nr, menge in wuensche:
-                    print(f"  {nr}: Menge {menge} gesetzt")
+                print("Warenkorb danach:")
                 korb_zeigen(antwort if _posten(antwort) else warenkorb())
             return 0
 

@@ -6,3 +6,9 @@ __pycache__/
 *.cache.json
 # nichts Geheimes gehört hier rein, aber falls doch mal eine .env entsteht:
 .env
+# Sitzungs-Material aus dem Browser: enthaelt Cookie und Abo-Schluessel.
+# Gehoert NIE ins Repo — erst recht nicht in ein oeffentliches.
+fp-sitzung*
+*sitzung*.txt
+*.swp
+curl*.txt

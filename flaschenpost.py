@@ -180,6 +180,7 @@ def _zahl(x: object) -> float | None:
 @dataclass
 class Produkt:
     key: str                      # Artikelnummer, wie im Shop ("26678")
+    sku: str                      # interne Nummer — DIE nimmt der Warenkorb, nicht `key`
     name: str
     preis_cent: int | None        # aktueller Preis
     normalpreis_cent: int | None  # Streichpreis, wenn im Angebot
@@ -243,6 +244,7 @@ def normalisieren(roh: dict) -> Produkt:
 
     return Produkt(
         key=str(roh.get("key") or ""),
+        sku=str(variante.get("sku") or ""),
         name=(roh.get("name") or {}).get("de-DE") or "",
         preis_cent=_cent(preis.get("value")),
         normalpreis_cent=_cent(felder.get("RegularPrice")),
@@ -441,6 +443,7 @@ def selbsttest() -> int:
         pruefungen = [
             ("name", p.name == "Kaki"),
             ("key", p.key == "26678"),
+            ("sku", p.sku == "30360"),
             ("preis", p.preis_cent == 69),
             ("normalpreis", p.normalpreis_cent == 99),
             ("packung", p.packung == "1 Stück"),
