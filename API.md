@@ -17,7 +17,8 @@ Picnic oder REWE); dieses Repo fängt bei Null an.
 | Produkte, Preise, Kategorien, Angebote (`/php-product-api/…`) | **ja** | nichts |
 | Warenkorb, Lieferfenster, Bestellung, Bezahlung, Empfehlungen | nein | Abo-Schlüssel des Shops + Session |
 
-Die zweite Zeile ist der Grund, warum dieses Repo **nur liest**. Die Dienste dort
+Die zweite Zeile ist der Grund für die Zweiteilung dieses Repos: `flaschenpost.py` braucht nichts,
+`konto.py` braucht eine Sitzung aus dem Browser. Die Dienste dort
 (`/webshop-cart-api/`, `/webshop-slots-api/`, `/webshop-checkout-api/`, `/ds-recommendation-api/`,
 dazu Dienste auf `api.flaschenpost.de`) liegen hinter einem API-Management-Gateway. Ein Aufruf
 ohne Header antwortet:
@@ -117,3 +118,41 @@ versehentlich damit.
   wochenweise, nicht sekündlich;
 * generischer User-Agent. **Nie** Name, Adresse oder Mailadresse in einen Header schreiben;
 * keine Massenabfragen, keine Parallelität, kein Konto, keine Bestellung.
+
+## Die konto-nahe Hälfte
+
+**Der Login ist mit Cloudflare Turnstile geschützt.** Im Bundle steht der Aufruf als
+`login({captcha, password, username})`, und das Widget wird von
+`challenges.cloudflare.com/turnstile/v0/api.js` geladen. Dieses Repo erzeugt **keine**
+Turnstile-Token; angemeldet wird im Browser. Der Login-Pfad ist hier absichtlich nicht
+dokumentiert — er gehört zu dem Teil, der nicht automatisiert wird.
+
+**Die Sitzung lässt sich in einen Bearer-Token tauschen:**
+`POST /api/v2/account/session2bearer` (ohne Rumpf, mit Cookie) antwortet mit `{token: …}`; dazu gibt
+es `POST /api/v2/account/refresh`. Die Antwort des Logins trägt `bearerToken` und `shopType` —
+der Shop meldet sich selbst ab, wenn `shopType != 0`.
+
+**Warenkorb** (`/webshop-cart-api/api/…`, Präfix `v2/` abhängig vom Schalter
+`cc_useLoginService` — darum beide Varianten versuchen):
+
+| Aufruf | Zweck |
+|---|---|
+| `GET cart` | Warenkorb lesen |
+| `POST cart` mit `{actions:[…]}` | commercetools-Aktionen anwenden |
+| `POST addCartPositions` mit `{positions:[…]}` | Artikel setzen |
+| `PATCH resurrectCartPositions`, `PATCH refreshPolygonProperties` | Wiederherstellen / Gebiet aktualisieren |
+
+Eine Position ist `{articleId, origin, quantityTotal}`. Zwei Punkte, die man wissen muss:
+
+* **`quantityTotal` ist die Gesamtmenge, kein Zuwachs.** Denselben Aufruf zweimal zu schicken
+  verdoppelt nichts — angenehm für Wiederholungen, und `0` entfernt die Position.
+* **`origin`** beschreibt, woher der Artikel kam. Die Oberfläche selbst fällt auf `"Unknown"`
+  zurück, wenn sie es nicht weiß; genau das sendet `konto.py`, statt einen Klick vorzutäuschen.
+
+Nötige Kopfzeilen neben Cookie und Abo-Schlüssel: `cart-id` (die Warenkorb-Kennung) und
+`X-fp-frontend-version`.
+
+**Nicht eingebaut und aktiv geblockt:** `checkout/init`, `checkout/complete`,
+`order/changepreorderslot`, `payment/*` und die Lieferfenster. `konto.py` prüft den Pfad gegen ein
+Muster, **bevor** eine Anfrage rausgeht — der Fehler kommt also aus dem eigenen Code, nicht vom
+Server.

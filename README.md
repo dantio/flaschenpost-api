@@ -38,26 +38,77 @@ for p in shop.artikel(26678):
     print(p.name, p.preis_eur, p.grundpreis())   # Kaki 0.69 (0.69, 'stk')
 ```
 
-Python ≥ 3.11, keine Abhängigkeiten. Mit [uv](https://docs.astral.sh/uv/) läuft die Datei direkt
+Warenkorb, nach einem Login im Browser (Ablauf steht im Kopf von `konto.py`):
+
+```bash
+./konto.py --aus-curl ~/fp-sitzung.txt   # Sitzung einmalig übernehmen
+./konto.py --status                      # prüfen, ohne Werte auszugeben
+./konto.py --warenkorb
+./konto.py --hinzufuegen 26678:2 26672:6
+./konto.py --menge 26678:0               # 0 entfernt die Position
+```
+
+Python ≥ 3.11, keine Abhängigkeiten. Mit [uv](https://docs.astral.sh/uv/) laufen die Dateien direkt
 (`#!/usr/bin/env -S uv run --script`).
 
-## Was es kann — und was es absichtlich nicht kann
+## Warum das hier existiert
 
-**Kann:** Liefergebiet, Kategoriebaum, Artikel je Unterkategorie / Nummer / Marke, laufende
-Rabattaktionen, Namenssuche (lokal über den Katalog), Normalisierung auf Preis, Streichpreis,
-Packungsgröße, Verfügbarkeit, Tiefstpreis der letzten 30 Tage und **Grundpreis in €/kg, €/l,
-€/Stück**.
+Nicht, um einen Shop zu umgehen. Sondern um zu zeigen, **was fehlt** — und was ein offener Zugang
+beiden Seiten bringt.
 
-**Kann nicht, und soll es nicht:** keine Anmeldung, kein Warenkorb, keine Lieferfenster, keine
-Bestellung, kein Checkout.
+Ein Mitbewerber macht es vor: **Knuspr betreibt einen offiziellen MCP-Server** mit OAuth und
+abgestuften Rechten. Ein Haushalt kann seinen Einkauf dort automatisieren, ohne dass jemand etwas
+nachbauen muss, und der Laden behält die Kontrolle: Er sieht, wer zugreift, kann begrenzen,
+protokollieren, widerrufen und einzelne Fähigkeiten ausschließen. Das ist der Unterschied zwischen
+einer Tür mit Schloss und einem Fenster, das jemand von außen findet.
 
-Das ist eine Entscheidung, keine Lücke. Der Shop teilt sich sauber in zwei Hälften: Die
-Produktdaten antworten jedem Besucher ohne Schlüssel. Alles Konto-Nahe liegt hinter einem
-API-Management-Gateway, dessen Abo-Schlüssel dem Shop gehört und seinem Browser-Client mitgegeben
-wird. Diesen Schlüssel zu benutzen wäre ein anderer Schritt als eine öffentliche JSON-Antwort zu
-lesen — darum bleibt diese Hälfte außen vor. Folge: Dieses Projekt braucht **kein einziges
-Geheimnis** und kann keins verlieren. Patches, die Anmeldung, Warenkorb oder Bestellung
-nachrüsten, werden nicht übernommen.
+Die Rechnung dahinter ist einfach: **Assistenten werden zu einer Ladentür.** Wer eine Schnittstelle
+hat, wird von ihnen bedient; wer keine hat, wird übersprungen — nicht aus Böswilligkeit, sondern
+weil ein Assistent den Laden nimmt, den er erreichen kann. Lebensmittel sind dabei die am stärksten
+automatisierbare Kategorie des Einzelhandels: Der Wocheneinkauf ist Gewohnheit, nicht Entscheidung.
+Wer für den Assistenten eines Haushalts erreichbar ist, bekommt diese Gewohnheit. Ein Plugin, das
+direkt einkaufen kann, ist ein Vertriebskanal, kein Leck.
+
+**Und die Kehrseite, offen gesagt:** Eine offene Schnittstelle macht Preise vergleichbar. Das ist
+der eigentliche Grund zu zögern, und er gehört benannt. Die Antwort darauf ist unangenehm, aber
+alt: Unsichtbar zu sein ist schlimmer als vergleichbar zu sein. Das haben Suchmaschinen vor
+zwanzig Jahren vorgeführt, und niemand hält heute `robots.txt`-Vollsperre für eine Strategie.
+
+Dazu ein Sicherheitsargument, das oft übersehen wird: **Nachgebaute Clients entstehen sowieso** —
+dieses Repo ist der Beweis. Sie identifizieren sich nicht, halten keine Grenzen ein und sind von
+einem Angriff kaum zu unterscheiden. Eine offizielle API ist auch die *sichere* Variante, weil sie
+den Verkehr sichtbar und abschaltbar macht.
+
+## Was es kann — und wo die Grenzen bewusst liegen
+
+**Katalog, ohne alles** (`flaschenpost.py`): Liefergebiet, Kategoriebaum, Artikel je Unterkategorie /
+Nummer / Marke, Rabattaktionen, Namenssuche, Normalisierung auf Preis, Streichpreis, Packungsgröße,
+Verfügbarkeit, Tiefstpreis der letzten 30 Tage und **Grundpreis in €/kg, €/l, €/Stück**. Diese
+Hälfte des Shops antwortet jedem Besucher ohne Schlüssel und ohne Konto.
+
+**Warenkorb, mit der eigenen Browser-Sitzung** (`konto.py`): Warenkorb lesen, Artikel hinzufügen,
+Mengen setzen, Positionen entfernen.
+
+> **Hinweis zur Historie dieses Repos:** Die erste Fassung versprach, es werde *nie* einen
+> Konto-Teil geben. Das Versprechen ist zurückgenommen, statt es stillschweigend zu unterlaufen —
+> denn der Warenkorb ist genau der Punkt, an dem sich zeigt, was eine offizielle Schnittstelle
+> leisten würde. Zwei Grenzen bleiben dafür hart:
+
+**Kein Captcha wird umgangen.** Der Login ist mit Cloudflare Turnstile geschützt. Angemeldet wird
+**im Browser, von Hand**; danach übernimmt `konto.py` die bestehende Sitzung. Ein Werkzeug, das
+Turnstile-Token erzeugt, wird hier nicht entstehen — das ist die Grenze zwischen „ich benutze mein
+Konto" und „ich überwinde eine Schutzmaßnahme", und sie ist auch juristisch die entscheidende.
+
+**Kein Bestellen.** Checkout, Lieferfenster-Reservierung und Bezahlung sind nicht eingebaut; die
+Pfade werden sogar aktiv geblockt, bevor eine Anfrage rausgeht. Der Warenkorb wird gefüllt,
+abgeschickt wird er von einem Menschen. Ein Demonstrator, der vor der Kasse stehen bleibt, macht
+seinen Punkt auch so.
+
+**Kein Schlüssel im Repo.** Die konto-nahen Dienste verlangen den Abo-Schlüssel, den der Shop
+seinem Browser-Client mitgibt. Der steht hier nicht — `konto.py` liest ihn aus einem
+„Als cURL kopieren"-Text aus **deinem** Browser, zusammen mit Sitzung und Warenkorb-Kennung, und
+legt ihn mit `chmod 600` außerhalb des Repos ab. Dieses Projekt verteilt also kein Geheimnis und
+ist bewusst kein fertiger Bot zum Mitnehmen.
 
 Details, Messwerte und Eigenheiten der API: **[API.md](API.md)**.
 
@@ -78,10 +129,21 @@ Details, Messwerte und Eigenheiten der API: **[API.md](API.md)**.
   einen Dienst, der freiwillig offen antwortet.
 
 **An Flaschenpost, falls das hier jemand liest:** Der schönste Ausgang für dieses Repo ist, dass
-es überflüssig wird. Ein Mitbewerber (Knuspr) betreibt einen offiziellen MCP-Server mit OAuth und
-abgestuften Rechten — der Laden sieht dort, wer zugreift, kann begrenzen und abschalten. Das ist
-für beide Seiten besser als nachgebaute Clients. Bei Interesse oder Einwänden: einfach ein Issue
-aufmachen.
+es überflüssig wird — durch eine Schnittstelle, die ihr selbst betreibt und kontrolliert. Bei
+Interesse, Fragen oder Einwänden: einfach ein Issue aufmachen. Wenn ihr sagt, etwas soll hier nicht
+stehen, reden wir darüber.
+
+---
+
+**English summary.** An unofficial, mostly read-only client for the German grocery delivery service
+flaschenpost.de. Its catalogue API is open to any visitor — no key, no account — so prices and unit
+prices can be compared across shops. Cart operations work by reusing a session from your own
+browser; the login is protected by Cloudflare Turnstile and **this project does not bypass it**,
+nor does it implement checkout. The point is advocacy: a competitor (Knuspr) runs an official MCP
+server with OAuth and scoped permissions, which lets households automate their shopping while the
+shop keeps full control — visibility, rate limits, revocation. Agents are becoming a storefront;
+shops that offer an interface get served by them, shops that don't get skipped. Reverse-engineered
+clients appear anyway, so an official API is also the safer option.
 
 ## Stand
 
