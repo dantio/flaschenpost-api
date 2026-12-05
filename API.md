@@ -138,6 +138,15 @@ auch mit vollständigem Cookie-Satz. Der Bearer-Weg gehört zum „neuen Login-D
 Schalter `cc_useLoginService`, der auf `false` steht (`tT('cc_useLoginService', !1)` im Bundle).
 Solange der aus ist, trägt allein das Cookie. `/api/account/session2bearer` ohne `v2` gibt `405`.
 
+**Haltbarkeit (am 05.12.2026 im Cookie-Inspektor abgelesen):** `.AspNetCore.Cookies`, `fp-account-fid`
+und `fp_session_active` laufen **~365 Tage** (fester Ablauf, kein gleitendes Fenster — ein „Angemeldet
+bleiben"-Cookie). `.Fp.Session` ist dagegen ein **Session-Cookie** ohne eigenes Ablaufdatum; sein
+Wert steht in der gespeicherten Sitzung und wird aktuell akzeptiert, die serverseitige Lebensdauer
+ist aber unbekannt. Bricht die gespeicherte Sitzung vorzeitig mit `401` ab, liegt es an diesem
+Cookie, nicht am Jahres-Ticket — dann im Browser neu anmelden und `--aus-curl` wiederholen. Weil das
+Ticket fest ein Jahr gilt, muss nichts laufend aufgefrischt werden (anders als bei einem gleitenden
+Ablauf, den `urllib` ohne Mitschreiben der Antwort-Cookies verpassen würde).
+
 **Warenkorb** (`/webshop-cart-api/api/…`, Präfix `v2/` abhängig vom Schalter
 `cc_useLoginService` — darum beide Varianten versuchen):
 
