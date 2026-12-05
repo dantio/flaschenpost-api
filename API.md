@@ -2,7 +2,8 @@
 
 Alles hier ist durch Beobachtung entstanden: Shop aufrufen, ausgeliefertes JavaScript lesen,
 Endpunkte einzeln mit `curl` prüfen. **Es gibt keine offizielle Dokumentation und keinen
-offiziellen Zugang.** Stand aller Messungen: **05.12.2026**, Lager 26 (Birkenwerder).
+offiziellen Zugang.** Stand aller Messungen: **05.12.2026**, gegengeprüft an zwei Lagern
+(36 = Berlin, und einem zweiten im Berliner Umland).
 
 Was Flaschenpost als „Partnerprogramm" führt, ist Affiliate-Marketing über ein Netzwerk —
 keine Schnittstelle. Eine nachgebaute Bibliothek von Dritten existiert nicht (anders als bei
@@ -38,7 +39,7 @@ Konto aus dem Spiel zu lassen.
     GET https://www.flaschenpost.de/api/zipcode/{plz}
 
 ```json
-{"warehouseId":26,"zipCode":"16547","cityName":"Birkenwerder","hasPolygon":true,
+{"warehouseId":36,"zipCode":"10115","cityName":"Berlin","hasPolygon":false,
  "directOrderForbidden":false,"hasDeliveryFee":true,"minimumOrderValue":29.0,
  "deliveryFeeReleaseLimit":49.00,"deliveryFeeReleaseLimit2":69.00,
  "deliveryFee":3.90,"deliveryFee2":1.80}
@@ -91,21 +92,23 @@ Die Antworten sind commercetools-Artikel: `id`, `key` (= Artikelnummer im Shop),
   `LowestPriceInLastMonth` (Omnibus-Pflichtangabe).
 
 Ein Grundpreis steht **nicht** als Zahl drin, nur als Text in `PricePerUnitText`. Darum rechnet
-`einheit_parsen()` aus `ArticleDescription` selbst — dieselbe Idee wie im Domowoi-Preisvergleich:
-lieber „nicht vergleichbar" sagen als eine Zahl erfinden.
+`einheit_parsen()` aus `ArticleDescription` selbst, nach einer einfachen Regel: lieber
+„nicht vergleichbar" sagen als eine Zahl erfinden.
 
-### Offene Frage: die PLZ-Preise
+### Welcher Preis gilt: `price.value`, nicht `ZipCodeReducedPrice`
 
 Jeder Artikel trägt zusätzlich `ZipCodeReducedPrice`, `…10`, `…20`, `…30`, `…40` mit eigenen
-`…PerUnitText`. Bei der Kaki (26678) stand `price.value` auf 69 ct, `ZipCodeReducedPrice` auf
-55 ct und `…40` auf 41 ct. **Welcher Wert für 16547 gilt, ist nicht gemessen.** Die Vermutung ist,
-dass `price.value` schon der Preis des angefragten Lagers ist (der Pfad enthält die Lager-Nummer,
-und der Preis trägt einen `channel`) und die `ZipCode…`-Felder Sonderzonen betreffen. Bis das
-geprüft ist, nutzt dieses Repo `price.value` und legt die anderen Werte unverändert bei
-(`Produkt.plz_preise`).
+`…PerUnitText`. Das sieht aus wie eine Preisstaffel nach Postleitzahl und ist eine Falle: Bei der
+Kaki (26678) steht `price.value` auf 69 ct, `ZipCodeReducedPrice` auf 55 ct und `…40` auf 41 ct.
 
-**So prüft man es:** einen Artikel im Shop mit gesetzter PLZ 16547 ansehen und den angezeigten
-Preis mit `--artikel <nr>` vergleichen. Erst danach taugt die Zahl für einen Preisvergleich.
+**Gemessen am 05.12.2026: Der Shop verlangt 69 ct** — also `price.value`. Gegenprobe an zwei
+Lagern (36 und einem zweiten): identischer Preis, identische Artikelnummer, und
+`ZipCodeReducedPrice` in beiden Fällen 55 ct. Die `ZipCode…`-Felder betreffen somit Sonderzonen
+oder Aktionen und **nicht** das Lager, das man abfragt.
+
+Konsequenz für dieses Repo: `price.value` ist der Preis, `Produkt.plz_preise` trägt die anderen
+Werte unverändert mit — wer eine Sonderzone untersuchen will, hat sie da, aber niemand rechnet
+versehentlich damit.
 
 ## Wie wir uns benehmen
 

@@ -25,10 +25,10 @@ verlieren, und es tut nichts, was ein Besucher mit der Seite nicht auch tut.
 Höflichkeit ist eingebaut: ein Aufruf zur Zeit, Pause dazwischen, Platten-Cache.
 
 CLI:
-    ./flaschenpost.py --plz 16547
-    ./flaschenpost.py --plz 16547 --suche kaki
-    ./flaschenpost.py --plz 16547 --kategorien
-    ./flaschenpost.py --plz 16547 --artikel 26678 --json
+    ./flaschenpost.py --plz 10115
+    ./flaschenpost.py --plz 10115 --suche kaki
+    ./flaschenpost.py --plz 10115 --kategorien
+    ./flaschenpost.py --plz 10115 --artikel 26678 --json
     ./flaschenpost.py --selftest
 """
 
@@ -258,7 +258,7 @@ def normalisieren(roh: dict) -> Produkt:
     )
 
 
-# Einheiten-Logik, bewusst dieselbe Idee wie im Domowoi-Preisvergleich: lieber
+# Einheiten-Logik nach einer einfachen Regel: lieber
 # "nicht vergleichbar" sagen als eine Zahl erfinden.
 _EINHEITEN = {
     "kg": ("kg", 1.0),
