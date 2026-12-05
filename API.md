@@ -127,10 +127,16 @@ versehentlich damit.
 Turnstile-Token; angemeldet wird im Browser. Der Login-Pfad ist hier absichtlich nicht
 dokumentiert — er gehört zu dem Teil, der nicht automatisiert wird.
 
-**Die Sitzung lässt sich in einen Bearer-Token tauschen:**
-`POST /api/v2/account/session2bearer` (ohne Rumpf, mit Cookie) antwortet mit `{token: …}`; dazu gibt
-es `POST /api/v2/account/refresh`. Die Antwort des Logins trägt `bearerToken` und `shopType` —
-der Shop meldet sich selbst ab, wenn `shopType != 0`.
+**Authentifiziert wird über ein Cookie, nicht über einen Bearer-Token.** Der Login setzt
+`.AspNetCore.Cookies` (das verschlüsselte Sitzungs-Ticket) plus `.Fp.Session`, `fp_session_active`
+und `fp-account-fid`; diese vier zusammen sind die Anmeldung (am 05.12.2026 einzeln gegengeprüft —
+die beiden Sitzungs-Cookies allein geben `400`, `fp-account-fid` ist die fehlende Kennung).
+
+Im Bundle steht zwar `POST /api/v2/account/session2bearer`, das aus der Sitzung einen Token machen
+soll — **es funktioniert hier aber nicht:** die Antwort ist `500 „Dein Login war nicht erfolgreich"`,
+auch mit vollständigem Cookie-Satz. Der Bearer-Weg gehört zum „neuen Login-Dienst" hinter dem
+Schalter `cc_useLoginService`, der auf `false` steht (`tT('cc_useLoginService', !1)` im Bundle).
+Solange der aus ist, trägt allein das Cookie. `/api/account/session2bearer` ohne `v2` gibt `405`.
 
 **Warenkorb** (`/webshop-cart-api/api/…`, Präfix `v2/` abhängig vom Schalter
 `cc_useLoginService` — darum beide Varianten versuchen):
