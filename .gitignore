@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.venv/
+# Platten-Cache, falls er je ins Repo wandert
+.cache/
+*.cache.json
+# nichts Geheimes gehört hier rein, aber falls doch mal eine .env entsteht:
+.env

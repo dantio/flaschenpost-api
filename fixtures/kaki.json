@@ -1,0 +1,327 @@
+{
+  "id": "390eee4e-dbe8-4036-8c82-8644bf3b955e",
+  "key": "26678",
+  "name": {
+    "de-DE": "Kaki"
+  },
+  "slug": {
+    "de-DE": "kaki-2"
+  },
+  "categories": [
+    {
+      "id": "6b9b7373-e600-47d2-b1a9-9b9bbd0e0ad6",
+      "obj": {
+        "id": "6b9b7373-e600-47d2-b1a9-9b9bbd0e0ad6",
+        "name": {
+          "de-DE": "Exotische Früchte"
+        },
+        "slug": {
+          "de-DE": "productgroup-exotische-fruechte-1110"
+        },
+        "orderHint": "0.011",
+        "externalId": "1110",
+        "custom": {
+          "type": {
+            "key": "fp-category-productgroup"
+          }
+        },
+        "ancestors": [
+          {
+            "id": "b32803d3-3f3b-42ca-94dd-0e2805094e4f",
+            "obj": {
+              "id": "b32803d3-3f3b-42ca-94dd-0e2805094e4f",
+              "name": {
+                "de-DE": "Obst"
+              },
+              "slug": {
+                "de-DE": "obst"
+              },
+              "orderHint": "0.001",
+              "externalId": "547",
+              "custom": {
+                "type": {
+                  "key": "fp-category-subcategory"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "6c4ec263-b982-45cd-a32a-e1b01506e6ee",
+      "obj": {
+        "id": "6c4ec263-b982-45cd-a32a-e1b01506e6ee",
+        "name": {
+          "de-DE": "Kaufland Obst & Gemüse"
+        },
+        "slug": {
+          "de-DE": "kaufland-obst-gemse"
+        },
+        "orderHint": "0,0001",
+        "externalId": "4700",
+        "custom": {
+          "type": {
+            "key": "fp-category-brand"
+          }
+        }
+      }
+    },
+    {
+      "id": "b32803d3-3f3b-42ca-94dd-0e2805094e4f",
+      "obj": {
+        "id": "b32803d3-3f3b-42ca-94dd-0e2805094e4f",
+        "name": {
+          "de-DE": "Obst"
+        },
+        "slug": {
+          "de-DE": "obst"
+        },
+        "orderHint": "0.001",
+        "externalId": "547",
+        "custom": {
+          "type": {
+            "key": "fp-category-subcategory"
+          }
+        },
+        "ancestors": [
+          {
+            "id": "ddacaab2-2bea-44db-9c32-ca9cf3b66ae1",
+            "obj": {
+              "id": "ddacaab2-2bea-44db-9c32-ca9cf3b66ae1",
+              "name": {
+                "de-DE": "Obst & Gemüse"
+              },
+              "slug": {
+                "de-DE": "obst-gemuese"
+              },
+              "orderHint": "0.02",
+              "externalId": "30",
+              "custom": {
+                "type": {
+                  "key": "fp-category"
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "masterVariant": {
+    "id": 1,
+    "sku": "30360",
+    "attributes": [
+      {
+        "name": "VolumeUnit",
+        "value": {
+          "key": "ME",
+          "label": "ME - Mengeneinheit"
+        }
+      },
+      {
+        "name": "AppliesToMinimumOrderValueFMCG",
+        "value": true
+      },
+      {
+        "name": "Vegetarian",
+        "value": false
+      },
+      {
+        "name": "ItemsInFrame",
+        "value": 1
+      },
+      {
+        "name": "PrimarySubcategory",
+        "value": {
+          "typeId": "category",
+          "id": "b32803d3-3f3b-42ca-94dd-0e2805094e4f"
+        }
+      },
+      {
+        "name": "Volume",
+        "value": 1
+      },
+      {
+        "name": "ContainerType",
+        "value": {
+          "key": "None_Individual",
+          "label": {
+            "de": "Keiner / Individual",
+            "en": "None / Individual"
+          }
+        }
+      },
+      {
+        "name": "BackgroundColor",
+        "value": "#e4edd8"
+      },
+      {
+        "name": "Glutenfree",
+        "value": false
+      },
+      {
+        "name": "Ingredients",
+        "value": "Kaki. Spanien; Klasse I."
+      },
+      {
+        "name": "ArticleDescription",
+        "value": "1 Stück"
+      },
+      {
+        "name": "Vegan",
+        "value": false
+      },
+      {
+        "name": "Lactosefree",
+        "value": true
+      },
+      {
+        "name": "IsAvailable",
+        "value": true
+      },
+      {
+        "name": "DeliveryStateInfo",
+        "value": "Bald wieder da!"
+      },
+      {
+        "name": "ZipCodeReducedPrice40",
+        "value": {
+          "centAmount": 41,
+          "currencyCode": "EUR",
+          "type": "centPrecision",
+          "fractionDigits": 2
+        }
+      },
+      {
+        "name": "ZipCodeReducedPrice40PerUnitText",
+        "value": "(0,41 €/Stck)"
+      },
+      {
+        "name": "ZipCodeReducedPrice30",
+        "value": {
+          "centAmount": 48,
+          "currencyCode": "EUR",
+          "type": "centPrecision",
+          "fractionDigits": 2
+        }
+      },
+      {
+        "name": "ZipCodeReducedPrice30PerUnitText",
+        "value": "(0,48 €/Stck)"
+      },
+      {
+        "name": "ZipCodeReducedPrice20",
+        "value": {
+          "centAmount": 55,
+          "currencyCode": "EUR",
+          "type": "centPrecision",
+          "fractionDigits": 2
+        }
+      },
+      {
+        "name": "ZipCodeReducedPrice20PerUnitText",
+        "value": "(0,55 €/Stck)"
+      },
+      {
+        "name": "ZipCodeReducedPrice10",
+        "value": {
+          "centAmount": 62,
+          "currencyCode": "EUR",
+          "type": "centPrecision",
+          "fractionDigits": 2
+        }
+      },
+      {
+        "name": "ZipCodeReducedPrice10PerUnitText",
+        "value": "(0,62 €/Stck)"
+      },
+      {
+        "name": "ZipCodeReducedPrice",
+        "value": {
+          "centAmount": 55,
+          "currencyCode": "EUR",
+          "type": "centPrecision",
+          "fractionDigits": 2
+        }
+      },
+      {
+        "name": "ZipCodeReducedPricePerUnitText",
+        "value": "(0,55 €/Stck)"
+      },
+      {
+        "name": "LowestPriceInLastMonth",
+        "value": {
+          "centAmount": 69,
+          "currencyCode": "EUR",
+          "type": "centPrecision",
+          "fractionDigits": 2
+        }
+      }
+    ],
+    "price": {
+      "id": "181d6e0b-cb0f-49b6-9d53-6dada01de05e",
+      "value": {
+        "centAmount": 69,
+        "currencyCode": "EUR",
+        "type": "centPrecision",
+        "fractionDigits": 2
+      },
+      "channel": {
+        "id": "6420fadc-1d72-4e4e-b487-7fc4e41232b5"
+      },
+      "validFrom": "2026-12-02T23:00:00Z",
+      "validUntil": "2026-12-09T22:59:59Z",
+      "custom": {
+        "fields": {
+          "RegularPricePerUnitText": "(0,99 €/Stck)",
+          "RegularPrice": {
+            "centAmount": 99,
+            "currencyCode": "EUR",
+            "type": "centPrecision",
+            "fractionDigits": 2
+          },
+          "PricePerUnitText": "(0,69 €/Stck)",
+          "DateOfFirstActivation": "2026-11-02T16:36:13.9494434Z",
+          "QuantityMinimumOnStock": 999,
+          "FrontendDisplayTags": [
+            "topangebot"
+          ],
+          "ArticleStatus": "A",
+          "DistributionStatus": "ACTIVE",
+          "DiscountPercentage": 30
+        }
+      }
+    },
+    "images": [
+      {
+        "url": "https://img2.flaschenpost.de/ce8f1c48-ffec-4fa0-b378-d3c8c4f74ec7/kaki-2_m-Tpo74Xb7.png",
+        "dimensions": {
+          "w": 1080,
+          "h": 727
+        },
+        "label": "kaki-2_m.png"
+      }
+    ]
+  },
+  "variants": [],
+  "taxCategory": {
+    "id": "24658e4b-6a7d-45a8-99fb-bfd94c44812d",
+    "obj": {
+      "id": "24658e4b-6a7d-45a8-99fb-bfd94c44812d",
+      "key": "VATDE7INCL",
+      "name": "VATDE7INCL",
+      "description": "inkl. 7% MwSt.",
+      "rates": [
+        {
+          "id": "mz0SewKu",
+          "name": "VATDE7INCL",
+          "amount": 0.07,
+          "includedInPrice": true,
+          "country": "DE",
+          "subRates": []
+        }
+      ]
+    }
+  }
+}
