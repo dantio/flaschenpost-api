@@ -86,6 +86,37 @@ PFLICHT = ("cookie",)
 FRISCH_JE_ANFRAGE = ("idempotency-key", "x-correlation-id")
 
 
+# Von den vielen Cookies, die der Browser mitschickt, braucht der Warenkorb nur diese.
+# Erlaubnisliste, nicht Sperrliste: Was hier nicht steht, wird beim Import verworfen —
+# insbesondere Name und E-Mail-Hashes (fp-account-full-name, fp-email-*) und
+# Tracking-Kennungen (_gcl_au, _dd_s, ConstructorioID, fp-retailer-visitor-id).
+# Am 05.12.2026 am echten Konto gemessen: die ersten vier genügen zur Anmeldung,
+# Lager/PLZ sind nur bequem (sonst `--plz` einmal angeben).
+COOKIE_ERLAUBT = (
+    ".AspNetCore.Cookies",   # das verschlüsselte Sitzungs-Ticket
+    ".Fp.Session",           # Flaschenpost-Sitzung (ohne sie: HTTP 400)
+    "fp_session_active",
+    "fp-account-fid",        # Konto-Kennung; ohne sie: HTTP 400
+    "fp-account-warehouse",  # bequem: Lager ohne erneute PLZ-Abfrage
+    "fp-account-zipcode",
+)
+
+
+def cookies_filtern(roh: str) -> str:
+    """Behält nur die Cookies aus COOKIE_ERLAUBT. Gibt (gefiltert, verworfene Namen) ...
+    nein: gibt den gefilterten Cookie-Kopf zurück; die verworfenen meldet der Aufrufer."""
+    behalten = []
+    for teil in roh.split(";"):
+        name = teil.strip().split("=", 1)[0].strip()
+        if name in COOKIE_ERLAUBT:
+            behalten.append(teil.strip())
+    return "; ".join(behalten)
+
+
+def cookie_namen(roh: str) -> list[str]:
+    return [t.strip().split("=", 1)[0].strip() for t in roh.split(";") if t.strip()]
+
+
 class KeineSitzung(RuntimeError):
     pass
 
@@ -126,6 +157,17 @@ def aus_curl_lesen(pfad: Path) -> dict[str, str]:
         raise KeineSitzung(
             "im cURL-Text fehlen: " + ", ".join(f"{n} ({GEBRAUCHT[n]})" for n in fehlt)
             + ".\nStammt die kopierte Anfrage wirklich von `webshop-cart-api`?"
+        )
+
+    # Hier fällt alles Persönliche und alles Tracking weg — bevor es gespeichert wird.
+    vorher = cookie_namen(kopf["cookie"])
+    kopf["cookie"] = cookies_filtern(kopf["cookie"])
+    behalten = cookie_namen(kopf["cookie"])
+    kopf["_verworfen"] = sorted(set(vorher) - set(behalten))
+    if not kopf["cookie"]:
+        raise KeineSitzung(
+            "nach dem Filtern blieb kein Cookie übrig — fehlt `.AspNetCore.Cookies`? "
+            "Kam die Anfrage aus einer angemeldeten Sitzung?"
         )
     return kopf
 
@@ -352,10 +394,12 @@ def main(argv: list[str] | None = None) -> int:
         if args.aus_curl:
             kopf = aus_curl_lesen(Path(args.aus_curl).expanduser())
             sitzung_speichern(kopf)
-            print(f"Sitzung gespeichert in {SITZUNG} (chmod 600). Übernommen:")
-            for name in GEBRAUCHT:
-                if name in kopf:
-                    print(f"  {GEBRAUCHT[name]}: vorhanden ({len(kopf[name])} Zeichen)")
+            print(f"Sitzung gespeichert in {SITZUNG} (chmod 600).")
+            print(f"  Cookies behalten: {len(cookie_namen(kopf['cookie']))} "
+                  f"({', '.join(cookie_namen(kopf['cookie']))})")
+            verworfen = kopf.get("_verworfen") or []
+            if verworfen:
+                print(f"  Verworfen ({len(verworfen)}): {', '.join(verworfen)}")
             print("Die cURL-Datei kann jetzt gelöscht werden.")
             return 0
 
