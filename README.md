@@ -7,7 +7,11 @@ Inoffizieller Client für [Flaschenpost](https://www.flaschenpost.de), in zwei H
 * **Warenkorb** (`konto.py`): Warenkorb lesen, Artikel hineinlegen, Mengen ändern, entfernen — mit
   der Sitzung aus deinem eigenen Browser. **Lesen und Schreiben**, aber kein Bestellen.
 
-Zwei Python-Dateien, nur Standardbibliothek, keine Abhängigkeiten.
+* **MCP-Server** (`mcp_server.py`): beides als Werkzeuge für Assistenten (Claude & Co.) — der
+  Katalog immer, der Warenkorb nur mit `--with-cart`.
+
+Die beiden Bibliotheksdateien kommen mit der Standardbibliothek aus; nur der MCP-Server braucht das
+Paket `mcp`, und das installiert uv beim ersten Start selbst.
 
 Flaschenpost ist längst kein Getränkelieferant mehr: Von 16 Oberkategorien sind elf Lebensmittel
 und Drogerie. Wer mehrere Lieferdienste nutzt, will Grundpreise vergleichen können (€/kg, €/l,
@@ -117,6 +121,45 @@ konto.korb_zeigen(konto.warenkorb())
 `checkout`, `order`, `payment` oder `slot`, bevor eine Anfrage rausgeht. Läuft die Sitzung ab
 (Antwort 401/403), einfach Schritt 1–5 wiederholen; das Anmelde-Cookie hält etwa ein Jahr.
 
+## Als MCP-Server (für Claude und andere Assistenten)
+
+`mcp_server.py` macht aus beiden Hälften Werkzeuge, die ein Assistent selbst aufrufen kann — so,
+wie Knuspr es mit seinem offiziellen MCP-Server anbietet. Start über stdio:
+
+```bash
+uv run mcp_server.py --zip 10115                 # nur Katalog, ohne Konto
+uv run mcp_server.py --zip 10115 --with-cart     # zusätzlich Warenkorb (Sitzung aus konto.py --from-curl)
+uv run mcp_server.py --selftest                  # zeigt die Werkzeuge, ohne Netz
+```
+
+In Claude Code eintragen:
+
+```bash
+claude mcp add flaschenpost -- uv run /pfad/zu/mcp_server.py --zip 10115 --with-cart
+```
+
+| Werkzeug | Was es tut | |
+|---|---|---|
+| `delivery_area` | Liefergebiet, Mindestbestellwert, Lieferkosten, frei ab | immer |
+| `search` | Namenssuche, **viele Begriffe in einem Aufruf** (bis 30) | immer |
+| `products` | Artikel nach Nummer | immer |
+| `categories`, `subcategory` | Kategoriebaum, ein Regal durchsehen | immer |
+| `cart` | Warenkorb mit Positionen, Warenwert, Lieferkosten, Summe | `--with-cart` |
+| `set_cart_quantities` | Gesamtmengen setzen, alle Positionen auf einmal, 0 entfernt | `--with-cart` |
+
+Ein paar Entscheidungen, die man beim Benutzen merkt:
+
+* **Der Warenkorb ist abgeschaltet, bis man ihn einschaltet.** Wer den Server nur startet, gibt
+  einem Assistenten den Katalog, aber keinen Zugriff aufs Konto.
+* **Sammeln statt einzeln.** `search` und `set_cart_quantities` nehmen Listen, und die
+  Server-Anweisung sagt dem Modell, sie so zu benutzen. Ein Assistent, der 40 Artikel einzeln
+  abarbeitet, braucht Minuten — die Werkzeuge selbst antworten in unter zwei Sekunden.
+* **Gesamtmenge, kein Zuwachs** — wie beim Kommandozeilen-Werkzeug, und so in der
+  Werkzeugbeschreibung erklärt. Zweimal dasselbe schicken ändert nichts.
+* **Kein Werkzeug zum Bestellen.** Abgeschickt wird der Korb im Shop.
+* **`cart` gibt nur Positionen und Beträge zurück.** Die Rohantwort des Shops enthält auch
+  Lieferadresse und Telefonnummer; die bleiben draußen.
+
 ## Warum das hier existiert
 
 Nicht, um einen Shop zu umgehen. Sondern um zu zeigen, **was fehlt** — und was ein offener Zugang
@@ -174,8 +217,9 @@ seinen Punkt auch so.
 **Kein Schlüssel im Repo.** Die konto-nahen Dienste verlangen den Abo-Schlüssel, den der Shop
 seinem Browser-Client mitgibt. Der steht hier nicht — `konto.py` liest ihn aus einem
 „Als cURL kopieren"-Text aus **deinem** Browser, zusammen mit Sitzung und Warenkorb-Kennung, und
-legt ihn mit `chmod 600` außerhalb des Repos ab. Dieses Projekt verteilt also kein Geheimnis und
-ist bewusst kein fertiger Bot zum Mitnehmen.
+legt ihn mit `chmod 600` außerhalb des Repos ab. Dieses Projekt verteilt also kein Geheimnis.
+Der MCP-Server macht den Warenkorb für Assistenten bequem — aber nur für den, der sich selbst im
+Browser angemeldet hat, und nie bis zur Kasse.
 
 Details, Messwerte und Eigenheiten der API: **[API.md](API.md)**.
 
@@ -207,7 +251,9 @@ in two halves. The catalogue API is open to any visitor — no key, no account �
 prices can be compared across shops (`flaschenpost.py`, read-only). The cart can be read **and
 written** — add items, change quantities, remove them (`konto.py`) — by reusing a session from your
 own browser; the login is protected by Cloudflare Turnstile and **this project does not bypass it**,
-nor does it implement checkout: the filled cart is submitted by a human, in the shop. The point is advocacy: a competitor (Knuspr) runs an official MCP
+nor does it implement checkout: the filled cart is submitted by a human, in the shop.
+`mcp_server.py` exposes both halves as MCP tools for assistants (catalogue always, cart only with
+`--with-cart`). The point is advocacy: a competitor (Knuspr) runs an official MCP
 server with OAuth and scoped permissions, which lets households automate their shopping while the
 shop keeps full control — visibility, rate limits, revocation. Agents are becoming a storefront;
 shops that offer an interface get served by them, shops that don't get skipped. Reverse-engineered
