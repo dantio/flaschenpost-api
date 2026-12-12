@@ -17,7 +17,7 @@ So bekommst du die Sitzung hierher, ohne irgendwo ein Passwort einzutippen:
   3. Im Shop den Warenkorb öffnen, damit eine Anfrage an `webshop-cart-api` erscheint.
   4. Diese Anfrage rechtsklicken -> „Kopieren" -> „Als cURL kopieren".
   5. In eine Datei einfügen, z. B. `~/fp-sitzung.txt`.
-  6. `./konto.py --aus-curl ~/fp-sitzung.txt`
+  6. `./konto.py --from-curl ~/fp-sitzung.txt`
 
 Daraus liest dieses Skript genau vier Dinge: den Cookie-Kopf, den Abo-Schlüssel des
 Shop-Clients, die Warenkorb-Kennung und die Frontend-Version. Sie landen in
@@ -33,9 +33,9 @@ eingebaut. Der Warenkorb wird gefüllt, abgeschickt wird er von einem Menschen.
 
 Beispiele:
     ./konto.py --status
-    ./konto.py --warenkorb
-    ./konto.py --hinzufuegen 26678:2 26672:6
-    ./konto.py --menge 26678:0            # 0 entfernt die Position
+    ./konto.py --cart
+    ./konto.py --add 26678:2 26672:6
+    ./konto.py --set 26678:0              # 0 entfernt die Position
 """
 
 from __future__ import annotations
@@ -55,6 +55,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import flaschenpost as fp  # noqa: E402
+
+# Eigener Name: der Katalog-Client liest nur, dieser hier schreibt in den Warenkorb.
+USER_AGENT = "flaschenpost-api/0.1 (personal, cart)"
 
 SITZUNG = Path(
     os.environ.get("FP_SITZUNG", Path.home() / ".config" / "flaschenpost" / "sitzung.json")
@@ -91,7 +94,7 @@ FRISCH_JE_ANFRAGE = ("idempotency-key", "x-correlation-id")
 # insbesondere Name und E-Mail-Hashes (fp-account-full-name, fp-email-*) und
 # Tracking-Kennungen (_gcl_au, _dd_s, ConstructorioID, fp-retailer-visitor-id).
 # Am 05.12.2026 am echten Konto gemessen: die ersten vier genügen zur Anmeldung,
-# Lager/PLZ sind nur bequem (sonst `--plz` einmal angeben).
+# Lager/PLZ sind nur bequem (sonst `--zip` einmal angeben).
 COOKIE_ERLAUBT = (
     ".AspNetCore.Cookies",   # das verschlüsselte Sitzungs-Ticket
     ".Fp.Session",           # Flaschenpost-Sitzung (ohne sie: HTTP 400)
@@ -185,13 +188,13 @@ def sitzung_speichern(kopf: dict[str, str]) -> None:
 def sitzung_laden() -> dict[str, str]:
     if not SITZUNG.exists():
         raise KeineSitzung(
-            f"keine Sitzung in {SITZUNG}.\nErst `--aus-curl <datei>` ausführen; "
+            f"keine Sitzung in {SITZUNG}.\nErst `--from-curl <datei>` ausführen; "
             "wie du den cURL-Text bekommst, steht oben in dieser Datei."
         )
     try:
         kopf = json.loads(SITZUNG.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as e:
-        raise KeineSitzung(f"Sitzung unlesbar ({e}); `--aus-curl` neu ausführen.") from e
+        raise KeineSitzung(f"Sitzung unlesbar ({e}); `--from-curl` neu ausführen.") from e
     fehlt = [n for n in PFLICHT if not kopf.get(n)]
     if fehlt:
         raise KeineSitzung("Sitzung unvollständig: " + ", ".join(fehlt))
@@ -199,7 +202,7 @@ def sitzung_laden() -> dict[str, str]:
 
 
 def lager_bestimmen(plz: str | None) -> int:
-    """Lager aus --plz, sonst aus der gemerkten Sitzung. Einmal angeben genügt."""
+    """Lager aus --zip, sonst aus der gemerkten Sitzung. Einmal angeben genügt."""
     kopf = sitzung_laden()
     if plz:
         gebiet = fp.liefergebiet(plz)
@@ -211,7 +214,7 @@ def lager_bestimmen(plz: str | None) -> int:
     if kopf.get("lager"):
         return int(kopf["lager"])
     raise RuntimeError(
-        "Lager unbekannt: einmal `--plz <deine PLZ>` mitgeben, dann wird es gemerkt.\n"
+        "Lager unbekannt: einmal `--zip <deine PLZ>` mitgeben, dann wird es gemerkt.\n"
         "Alternativ `--sku <nummer>:<menge>` nutzen, das braucht keinen Katalog."
     )
 
@@ -233,7 +236,7 @@ def _aufruf(methode: str, pfad: str, nutzlast: object | None = None) -> object:
 
     kopf = sitzung_laden()
     kopfzeilen = {
-        "User-Agent": fp.USER_AGENT,
+        "User-Agent": USER_AGENT,
         "Accept": "application/json",
         "Content-Type": "application/json",
         "Cookie": kopf["cookie"],
@@ -262,7 +265,7 @@ def _aufruf(methode: str, pfad: str, nutzlast: object | None = None) -> object:
         if e.code in (401, 403):
             raise KeineSitzung(
                 f"HTTP {e.code}: Die Sitzung gilt nicht mehr. Im Browser neu anmelden "
-                "und `--aus-curl` wiederholen.\nAntwort: " + rumpf
+                "und `--from-curl` wiederholen.\nAntwort: " + rumpf
             ) from e
         raise RuntimeError(f"HTTP {e.code} bei {pfad}: {rumpf}") from e
     except (urllib.error.URLError, TimeoutError) as e:
@@ -376,18 +379,21 @@ def _wunsch_parsen(angabe: str, standard: int = 1) -> tuple[str, int]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Flaschenpost-Warenkorb über die Browser-Sitzung (kein Login, kein Checkout)"
+        description="Flaschenpost cart via your own browser session (no login, no checkout)"
     )
-    ap.add_argument("--aus-curl", metavar="DATEI",
-                    help='Sitzung aus „Als cURL kopieren" übernehmen')
-    ap.add_argument("--status", action="store_true", help="was gespeichert ist, ohne Werte zu zeigen")
-    ap.add_argument("--warenkorb", action="store_true", help="Warenkorb anzeigen")
-    ap.add_argument("--hinzufuegen", nargs="+", metavar="NR[:MENGE]", help="Artikel in den Korb")
-    ap.add_argument("--menge", nargs="+", metavar="NR:MENGE", help="Menge setzen, 0 entfernt")
-    ap.add_argument("--sku", nargs="+", metavar="SKU:MENGE",
-                    help="direkt per interner Nummer, ohne Katalog-Auflösung")
-    ap.add_argument("--plz", help="Lager bestimmen (einmal nötig, wird in der Sitzung gemerkt)")
-    ap.add_argument("--json", action="store_true", help="Rohantwort ausgeben")
+    ap.add_argument("--from-curl", dest="aus_curl", metavar="FILE",
+                    help='import the session from a "Copy as cURL" text')
+    ap.add_argument("--status", action="store_true", help="show what is stored, without values")
+    ap.add_argument("--cart", dest="warenkorb", action="store_true", help="show the cart")
+    ap.add_argument("--add", dest="hinzufuegen", nargs="+", metavar="NR[:QTY]",
+                    help="put products in the cart (QTY is the total, default 1)")
+    ap.add_argument("--set", dest="menge", nargs="+", metavar="NR:QTY",
+                    help="set the total quantity, 0 removes")
+    ap.add_argument("--sku", nargs="+", metavar="SKU:QTY",
+                    help="use the internal SKU directly, without catalogue lookup")
+    ap.add_argument("--zip", dest="plz", metavar="ZIP",
+                    help="determine the warehouse (needed once, stored in the session)")
+    ap.add_argument("--json", action="store_true", help="print the raw response")
     args = ap.parse_args(argv)
 
     try:

@@ -143,7 +143,7 @@ und `fp_session_active` laufen **~365 Tage** (fester Ablauf, kein gleitendes Fen
 bleiben"-Cookie). `.Fp.Session` ist dagegen ein **Session-Cookie** ohne eigenes Ablaufdatum; sein
 Wert steht in der gespeicherten Sitzung und wird aktuell akzeptiert, die serverseitige Lebensdauer
 ist aber unbekannt. Bricht die gespeicherte Sitzung vorzeitig mit `401` ab, liegt es an diesem
-Cookie, nicht am Jahres-Ticket — dann im Browser neu anmelden und `--aus-curl` wiederholen. Weil das
+Cookie, nicht am Jahres-Ticket — dann im Browser neu anmelden und `--from-curl` wiederholen. Weil das
 Ticket fest ein Jahr gilt, muss nichts laufend aufgefrischt werden (anders als bei einem gleitenden
 Ablauf, den `urllib` ohne Mitschreiben der Antwort-Cookies verpassen würde).
 

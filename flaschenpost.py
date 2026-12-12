@@ -25,10 +25,10 @@ verlieren, und es tut nichts, was ein Besucher mit der Seite nicht auch tut.
 Höflichkeit ist eingebaut: ein Aufruf zur Zeit, Pause dazwischen, Platten-Cache.
 
 CLI:
-    ./flaschenpost.py --plz 10115
-    ./flaschenpost.py --plz 10115 --suche kaki
-    ./flaschenpost.py --plz 10115 --kategorien
-    ./flaschenpost.py --plz 10115 --artikel 26678 --json
+    ./flaschenpost.py --zip 10115
+    ./flaschenpost.py --zip 10115 --search kaki
+    ./flaschenpost.py --zip 10115 --categories
+    ./flaschenpost.py --zip 10115 --product 26678 --json
     ./flaschenpost.py --selftest
 """
 
@@ -393,20 +393,103 @@ class Flaschenpost:
         wir selbst: Unterkategorien durchgehen und Namen vergleichen. Beim ersten Mal
         kostet das einige Abfragen, danach liegt alles im Cache.
         """
-        gesucht = text.lower().strip()
-        if not gesucht:
+        if not text.strip():
             return []
-        treffer: list[Produkt] = []
+        alle: list[Produkt] = []
+        gesehen: set[str] = set()
         for kid, _pfad in self.unterkategorie_ids():
             try:
                 for p in self.unterkategorie(kid):
-                    if gesucht in p.name.lower():
-                        treffer.append(p)
-                        if len(treffer) >= grenze:
-                            return treffer
+                    if p.key not in gesehen:         # ein Artikel steht oft in mehreren Kategorien
+                        gesehen.add(p.key)
+                        alle.append(p)
             except FlaschenpostFehler as e:
                 print(f"warnung: Unterkategorie {kid}: {e}", file=sys.stderr)
-        return treffer
+        return suche_sortieren(text, alle, grenze=grenze, mindestens=0.5)
+
+
+# ---------------------------------------------------------------- Namenssuche
+
+# Wörter, die in fast jedem Namen stehen oder nichts unterscheiden.
+_FUELLWOERTER = {"und", "mit", "ohne", "in", "im", "aus", "von", "der", "die", "das", "fuer", "bio", "x"}
+_ENDUNGEN = ("ern", "en", "er", "es", "em", "e", "n", "s", "t")
+
+
+def _falten(text: str) -> str:
+    """Kleinschreibung, Umlaute gefaltet, Satzzeichen zu Leerzeichen."""
+    t = text.lower().translate(str.maketrans({"ä": "a", "ö": "o", "ü": "u", "ß": "ss"}))
+    return re.sub(r"[^a-z0-9]+", " ", t).strip()
+
+
+def _stamm(wort: str) -> str:
+    """Grober deutscher Wortstamm: „geräuchert" -> „rauch", „Bananen" -> „banan".
+
+    Absichtlich einfach — er muss nur zwei Schreibweisen desselben Produkts
+    zusammenbringen, keine Grammatik können. Mindestens 4 Buchstaben bleiben stehen,
+    damit aus kurzen Wörtern kein Allerweltsbruchstück wird.
+    """
+    if wort.isdigit() or len(wort) <= 4:
+        return wort
+    if wort.startswith("ge") and wort.endswith("t") and len(wort) > 6:   # Partizip: geräuchert
+        wort = wort[2:]
+    for _ in range(2):
+        for endung in _ENDUNGEN:
+            if wort.endswith(endung) and len(wort) - len(endung) >= 4:
+                wort = wort[: -len(endung)]
+                break
+        else:
+            break
+    return wort
+
+
+def _wort_trifft(wort: str, name: str) -> bool:
+    """Steckt das Wort im Namen — direkt, als Stamm oder als zusammengesetztes Wort?
+
+    `name` ist bereits gefaltet. Zusammensetzungen gehen in beide Richtungen:
+    „tofu" findet „Räuchertofu" (Teilstring), und „räuchertofu" findet „Tofu geräuchert",
+    weil beide Hälften („rauch…" + „tofu") im Namen vorkommen.
+    """
+    if wort in name or _stamm(wort) in name:
+        return True
+    for i in range(4, len(wort) - 3):          # beide Teile mindestens 4 Buchstaben
+        links, rechts = wort[:i], wort[i:]
+        if _stamm(links) in name and _stamm(rechts) in name:
+            return True
+    return False
+
+
+def wort_im_namen(wort: str, name: str) -> bool:
+    """Öffentliche Fassung von `_wort_trifft` für fremde Namen (faltet beide selbst)."""
+    w = _falten(wort)
+    return bool(w) and all(_wort_trifft(t, _falten(name)) for t in w.split())
+
+
+def namens_treffer(suche: str, name: str) -> float:
+    """Wie gut passt `name` zur Suche? 0.0 = gar nicht, 1.0 = jedes Suchwort gefunden.
+
+    Reihenfolge der Wörter egal, Umlaute egal, Beugung und Zusammensetzung toleriert.
+    Füllwörter zählen nicht mit — „Tofu geräuchert bio" verlangt also nur Tofu + geräuchert.
+    """
+    woerter = [w for w in _falten(suche).split() if w not in _FUELLWOERTER] or _falten(suche).split()
+    if not woerter:
+        return 0.0
+    gefaltet = _falten(name)
+    return sum(_wort_trifft(w, gefaltet) for w in woerter) / len(woerter)
+
+
+def suche_sortieren(suche: str, produkte, *, name=lambda p: p.name, grenze: int = 20,
+                    mindestens: float = 1.0) -> list:
+    """Bewertet alle Produkte und gibt die besten zurück. Erst vollständige Treffer;
+    gibt es keinen, die Teiltreffer ab `mindestens` (Standard: nur vollständige)."""
+    bewertet = []
+    for i, p in enumerate(produkte):
+        wert = namens_treffer(suche, name(p))
+        if wert > 0:
+            bewertet.append((wert, len(name(p)), i, p))
+    bewertet.sort(key=lambda t: (-t[0], t[1], t[2]))   # bester Wert, dann kürzerer Name
+    voll = [t for t in bewertet if t[0] >= 1.0]
+    auswahl = voll or [t for t in bewertet if t[0] >= mindestens]
+    return [t[3] for t in auswahl[:grenze]]
 
 
 # ---------------------------------------------------------------- Selbsttest
@@ -456,6 +539,30 @@ def selbsttest() -> int:
     else:
         print("  warnung: fixtures/kaki.json fehlt, Normalisierung ungeprüft")
 
+    # Namenssuche: (Suche, Name, soll treffen?)
+    suchfaelle = [
+        ("Tofu geräuchert", "Alnatura Bio Räuchertofu", True),       # Partizip <-> Zusammensetzung
+        ("Räuchertofu", "K-take it veggie Bio Tofu geräuchert", True),  # und umgekehrt
+        ("tofu", "Taifun Bio Räuchertofu Mandel-Sesam", True),
+        ("Bananen", "Banane", True),                                   # Beugung
+        ("Champignons braun", "Champignons braun", True),
+        ("Mate Mio Mio", "Mio Mio Mate Ginger Zero", True),            # Reihenfolge egal
+        ("Gurke", "Salatgurke", True),
+        ("Tofu geräuchert", "Alnatura Bio Tofu Natur", False),         # nur halb -> kein Volltreffer
+        ("Hafermilch", "Weihenstephan H-Milch 3,5%", False),
+        ("Kakao", "Kaki", False),
+    ]
+    for suche, name, soll in suchfaelle:
+        wert = namens_treffer(suche, name)
+        ok = (wert >= 1.0) == soll
+        print(f"  {'ok  ' if ok else 'FEHL'} namens_treffer({suche!r}, {name!r}) = {wert:.2f}")
+        fehler += 0 if ok else 1
+    reihe = suche_sortieren("Tofu geräuchert", ["Alnatura Bio Tofu Natur", "Alnatura Bio Räuchertofu",
+                                                "K-take it veggie Bio Tofu geräuchert"], name=str)
+    ok = reihe == ["Alnatura Bio Räuchertofu", "K-take it veggie Bio Tofu geräuchert"]
+    print(f"  {'ok  ' if ok else 'FEHL'} suche_sortieren: {reihe}")
+    fehler += 0 if ok else 1
+
     print(f"\n{'alles grün' if not fehler else str(fehler) + ' Fehler'}")
     return 1 if fehler else 0
 
@@ -475,23 +582,25 @@ def _zeile(p: Produkt) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Flaschenpost lesen (inoffiziell, ohne Konto)")
-    ap.add_argument("--plz", help="Postleitzahl, bestimmt das Lager")
-    ap.add_argument("--lager", type=int, help="Lager-Nummer direkt (statt --plz)")
-    ap.add_argument("--suche", metavar="TEXT", help="Artikel im Katalog suchen")
-    ap.add_argument("--unterkategorie", metavar="ID", help="alle Artikel einer Unterkategorie")
-    ap.add_argument("--artikel", nargs="+", metavar="NR", help="Artikel nach Shop-Nummer")
-    ap.add_argument("--kategorien", action="store_true", help="Kategoriebaum zeigen")
-    ap.add_argument("--json", action="store_true", help="Rohdaten als JSON ausgeben")
-    ap.add_argument("--kein-cache", action="store_true", help="Platten-Cache übergehen")
-    ap.add_argument("--selftest", action="store_true", help="ohne Netz prüfen")
+    ap = argparse.ArgumentParser(description="Read flaschenpost.de (unofficial, no account)")
+    ap.add_argument("--zip", dest="plz", metavar="ZIP", help="postcode, determines the warehouse")
+    ap.add_argument("--warehouse", dest="lager", type=int, metavar="ID",
+                    help="warehouse number directly (instead of --zip)")
+    ap.add_argument("--search", dest="suche", metavar="TEXT", help="search products in the catalogue")
+    ap.add_argument("--subcategory", dest="unterkategorie", metavar="ID",
+                    help="all products of a subcategory")
+    ap.add_argument("--product", dest="artikel", nargs="+", metavar="NR", help="products by shop number")
+    ap.add_argument("--categories", dest="kategorien", action="store_true", help="show the category tree")
+    ap.add_argument("--json", action="store_true", help="print raw data as JSON")
+    ap.add_argument("--no-cache", dest="kein_cache", action="store_true", help="bypass the disk cache")
+    ap.add_argument("--selftest", action="store_true", help="run checks without network")
     args = ap.parse_args(argv)
 
     if args.selftest:
         return selbsttest()
 
     if not args.plz and not args.lager:
-        ap.error("--plz oder --lager angeben")
+        ap.error("give --zip or --warehouse")
 
     try:
         if args.lager:

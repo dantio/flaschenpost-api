@@ -1,8 +1,13 @@
 # flaschenpost-api
 
-Inoffizieller **Lesezugriff** auf [Flaschenpost](https://www.flaschenpost.de): Liefergebiet,
-Kategorien, Artikel, Preise und Grundpreise — ohne Konto, ohne Token, ohne Abhängigkeiten.
-Eine einzelne Python-Datei, nur Standardbibliothek.
+Inoffizieller Client für [Flaschenpost](https://www.flaschenpost.de), in zwei Hälften:
+
+* **Katalog** (`flaschenpost.py`): Liefergebiet, Kategorien, Artikel, Preise und Grundpreise —
+  ohne Konto, ohne Token. Reiner Lesezugriff.
+* **Warenkorb** (`konto.py`): Warenkorb lesen, Artikel hineinlegen, Mengen ändern, entfernen — mit
+  der Sitzung aus deinem eigenen Browser. **Lesen und Schreiben**, aber kein Bestellen.
+
+Zwei Python-Dateien, nur Standardbibliothek, keine Abhängigkeiten.
 
 Flaschenpost ist längst kein Getränkelieferant mehr: Von 16 Oberkategorien sind elf Lebensmittel
 und Drogerie. Wer mehrere Lieferdienste nutzt, will Grundpreise vergleichen können (€/kg, €/l,
@@ -11,16 +16,16 @@ und Drogerie. Wer mehrere Lieferdienste nutzt, will Grundpreise vergleichen kön
 ## Schnellstart
 
 ```bash
-./flaschenpost.py --plz 10115                      # liefert er dorthin, zu welchen Bedingungen?
-./flaschenpost.py --plz 10115 --kategorien         # Kategoriebaum mit IDs
-./flaschenpost.py --plz 10115 --unterkategorie 547 # alle Artikel aus „Obst"
-./flaschenpost.py --plz 10115 --artikel 26678      # ein Artikel nach Shop-Nummer
-./flaschenpost.py --plz 10115 --suche kaki         # Namenssuche über den Katalog
+./flaschenpost.py --zip 10115                      # liefert er dorthin, zu welchen Bedingungen?
+./flaschenpost.py --zip 10115 --categories         # Kategoriebaum mit IDs
+./flaschenpost.py --zip 10115 --subcategory 547 # alle Artikel aus „Obst"
+./flaschenpost.py --zip 10115 --product 26678      # ein Artikel nach Shop-Nummer
+./flaschenpost.py --zip 10115 --search kaki         # Namenssuche über den Katalog
 ./flaschenpost.py --selftest                       # ohne Netz
 ```
 
 ```
-$ ./flaschenpost.py --plz 10115 --unterkategorie 547 | head -4
+$ ./flaschenpost.py --zip 10115 --subcategory 547 | head -4
   26708  Tafeltrauben hell kernlos                      2.49 €       4.98 €/kg
   26750  Clementinen                                    2.49 €       2.49 €/kg
   26672  Banane                                         0.39 €      0.39 €/stk
@@ -38,18 +43,79 @@ for p in shop.artikel(26678):
     print(p.name, p.preis_eur, p.grundpreis())   # Kaki 0.69 (0.69, 'stk')
 ```
 
-Warenkorb, nach einem Login im Browser (Ablauf steht im Kopf von `konto.py`):
-
-```bash
-./konto.py --aus-curl ~/fp-sitzung.txt   # Sitzung einmalig übernehmen
-./konto.py --status                      # prüfen, ohne Werte auszugeben
-./konto.py --warenkorb
-./konto.py --hinzufuegen 26678:2 26672:6
-./konto.py --menge 26678:0               # 0 entfernt die Position
-```
-
 Python ≥ 3.11, keine Abhängigkeiten. Mit [uv](https://docs.astral.sh/uv/) laufen die Dateien direkt
 (`#!/usr/bin/env -S uv run --script`).
+
+## Etwas in den Warenkorb legen
+
+Der Warenkorb braucht dein Konto. Angemeldet wird **im Browser** (dort löst du auch das Captcha),
+`konto.py` übernimmt danach diese Sitzung. Einmalig:
+
+1. Im Browser bei flaschenpost.de anmelden.
+2. Entwicklerwerkzeuge öffnen (F12), Reiter „Netzwerk".
+3. Im Shop den Warenkorb öffnen, damit eine Anfrage an `webshop-cart-api` erscheint.
+4. Diese Anfrage rechtsklicken → „Kopieren" → „Als cURL kopieren", in eine Datei einfügen.
+5. Übernehmen und prüfen:
+
+```bash
+./konto.py --from-curl ~/fp-sitzung.txt   # speichert nach ~/.config/flaschenpost/sitzung.json (600)
+rm ~/fp-sitzung.txt                      # wird danach nicht mehr gebraucht
+./konto.py --status                      # Sitzung prüfen, ohne Werte auszugeben
+```
+
+Danach geht es mit den **Artikelnummern aus dem Katalog** — also genau den Nummern, die
+`flaschenpost.py --search` oder `--subcategory` ausgibt:
+
+```bash
+./flaschenpost.py --zip 10115 --search kaki    # Nummer finden: 26678  Kaki …
+./konto.py --zip 10115 --add 26678:2 26672:6   # 2× Kaki, 6× Banane; PLZ nur beim 1. Mal
+./konto.py --add 26678:3                       # ohne --zip (Lager gemerkt); danach 3 Kaki, nicht 5
+./konto.py --cart                              # nachsehen
+./konto.py --set 26672:4                       # Bananen auf 4 ändern
+./konto.py --set 26678:0                       # 0 entfernt die Position
+```
+
+Beispielausgabe (gekürzt, Preise je nach Lager und Tag):
+
+```
+$ ./konto.py --zip 10115 --add 26678:2 26672:6
+Aufgelöst (Katalognummer -> SKU):
+  26678 -> 30360  Kaki                                   0.69 €  Menge 2
+  26672 -> 30354  Banane                                 0.39 €  Menge 6
+Warenkorb danach:
+    26678 / 30360  Kaki                                 ×  2    1.38 €
+    26672 / 30354  Banane                               ×  6    2.34 €
+    Summe          8 Artikel                                  3.72 €
+```
+
+Mehrere Artikel gehen in **einem** Aufruf, das ist auch eine einzige Anfrage an den Shop.
+
+Zwei Dinge, die man wissen muss:
+
+* **Die Menge ist immer die Gesamtmenge, kein Zuwachs.** Der Dienst nimmt `quantityTotal`:
+  `--add 26678:2` heißt „danach liegen 2 im Korb", auch wenn vorher schon 3 drin waren.
+  Zweimal dasselbe schicken verdoppelt also nichts. `--add` und `--set` unterscheiden
+  sich nur im Standardwert ohne `:QTY` (1 bzw. 0).
+* **Katalognummer ≠ SKU.** Der Warenkorb will die interne SKU, beide sind fünfstellig und
+  verwechselbar (26737 ist „Banane Chiquita", deren SKU 30420). `konto.py` löst die Nummer deshalb
+  vorher über den Katalog des Lagers auf und zeigt Name und Preis an — ein Tippfehler fällt dort auf,
+  statt still den falschen Artikel zu bestellen. `--sku` umgeht das bewusst, für den Fall, dass man
+  die SKU schon kennt.
+
+Als Bibliothek, etwa aus einem eigenen Skript oder einem Assistenten heraus:
+
+```python
+import konto
+
+lager = konto.lager_bestimmen(None)                    # aus der gespeicherten Sitzung
+artikel = konto.sku_aufloesen(lager, ["26678", "26672"])
+konto.positionen_setzen([(artikel["26678"].sku, 2), (artikel["26672"].sku, 6)])
+konto.korb_zeigen(konto.warenkorb())
+```
+
+**Abgeschickt wird der Korb im Shop, von dir.** `konto.py` kennt kein Checkout und sperrt Pfade mit
+`checkout`, `order`, `payment` oder `slot`, bevor eine Anfrage rausgeht. Läuft die Sitzung ab
+(Antwort 401/403), einfach Schritt 1–5 wiederholen; das Anmelde-Cookie hält etwa ein Jahr.
 
 ## Warum das hier existiert
 
@@ -86,8 +152,9 @@ Nummer / Marke, Rabattaktionen, Namenssuche, Normalisierung auf Preis, Streichpr
 Verfügbarkeit, Tiefstpreis der letzten 30 Tage und **Grundpreis in €/kg, €/l, €/Stück**. Diese
 Hälfte des Shops antwortet jedem Besucher ohne Schlüssel und ohne Konto.
 
-**Warenkorb, mit der eigenen Browser-Sitzung** (`konto.py`): Warenkorb lesen, Artikel hinzufügen,
-Mengen setzen, Positionen entfernen.
+**Warenkorb, mit der eigenen Browser-Sitzung** (`konto.py`): Warenkorb lesen **und schreiben** —
+Artikel hinzufügen, Mengen setzen, Positionen entfernen. Anleitung oben unter
+[Etwas in den Warenkorb legen](#etwas-in-den-warenkorb-legen).
 
 > **Hinweis zur Historie dieses Repos:** Die erste Fassung versprach, es werde *nie* einen
 > Konto-Teil geben. Das Versprechen ist zurückgenommen, statt es stillschweigend zu unterlaufen —
@@ -135,11 +202,12 @@ stehen, reden wir darüber.
 
 ---
 
-**English summary.** An unofficial, mostly read-only client for the German grocery delivery service
-flaschenpost.de. Its catalogue API is open to any visitor — no key, no account — so prices and unit
-prices can be compared across shops. Cart operations work by reusing a session from your own
-browser; the login is protected by Cloudflare Turnstile and **this project does not bypass it**,
-nor does it implement checkout. The point is advocacy: a competitor (Knuspr) runs an official MCP
+**English summary.** An unofficial client for the German grocery delivery service flaschenpost.de,
+in two halves. The catalogue API is open to any visitor — no key, no account — so prices and unit
+prices can be compared across shops (`flaschenpost.py`, read-only). The cart can be read **and
+written** — add items, change quantities, remove them (`konto.py`) — by reusing a session from your
+own browser; the login is protected by Cloudflare Turnstile and **this project does not bypass it**,
+nor does it implement checkout: the filled cart is submitted by a human, in the shop. The point is advocacy: a competitor (Knuspr) runs an official MCP
 server with OAuth and scoped permissions, which lets households automate their shopping while the
 shop keeps full control — visibility, rate limits, revocation. Agents are becoming a storefront;
 shops that offer an interface get served by them, shops that don't get skipped. Reverse-engineered
@@ -147,8 +215,9 @@ clients appear anyway, so an official API is also the safer option.
 
 ## Stand
 
-Gemessen am 05.12.2026, gegengeprüft an zwei Lagern. Selbsttest: 19 Prüfungen, alle grün
-(Einheiten-Logik und Normalisierung gegen `fixtures/kaki.json`, ohne Netz).
+Katalog gemessen am 05.12.2026, gegengeprüft an zwei Lagern; Warenkorb im Einsatz seit 11.12.2026.
+Selbsttest: 31 Prüfungen, alle grün (Einheiten-Logik, Normalisierung gegen `fixtures/kaki.json` und
+die Namenssuche, ohne Netz).
 
 Nächste Schritte:
 
