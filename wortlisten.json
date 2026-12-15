@@ -1,0 +1,15 @@
+{
+  "synonyms": {
+    "cannellini": "weisse bohnen",
+    "gartenkresse": "kresse",
+    "persimon": "kaki",
+    "tahin": "sesammus",
+    "tahini": "sesammus"
+  },
+  "packaging": ["beutel", "bund", "einweg", "kasten", "kiste", "mehrweg", "netz", "packung", "pfand",
+                "schale", "stk", "stuck", "tute", "wiegeware", "xxl"],
+  "house_brands": ["kitchin", "moddia", "pappudia", "yutto"],
+  "brands": ["alnatura", "alpro", "biozentrale", "oatly", "seeberger", "taifun", "violife"],
+  "filler": ["bio", "classic", "edition", "feine", "frisch", "frische", "fur", "mild", "mit", "natur",
+             "original", "premium", "sugar", "und", "vegan"]
+}

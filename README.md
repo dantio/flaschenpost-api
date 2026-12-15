@@ -7,10 +7,12 @@ Inoffizieller Client für [Flaschenpost](https://www.flaschenpost.de), in zwei H
 * **Warenkorb** (`konto.py`): Warenkorb lesen, Artikel hineinlegen, Mengen ändern, entfernen — mit
   der Sitzung aus deinem eigenen Browser. **Lesen und Schreiben**, aber kein Bestellen.
 
+* **Zuordnung** (`zuordnung.py`): baut aus deiner eigenen Artikelliste eine Tabelle „mein Artikel →
+  Flaschenpost-Nummer", mit Sicherheit je Zeile. Ohne Konto.
 * **MCP-Server** (`mcp_server.py`): beides als Werkzeuge für Assistenten (Claude & Co.) — der
   Katalog immer, der Warenkorb nur mit `--with-cart`.
 
-Die beiden Bibliotheksdateien kommen mit der Standardbibliothek aus; nur der MCP-Server braucht das
+Die Python-Dateien daneben kommen mit der Standardbibliothek aus; nur der MCP-Server braucht das
 Paket `mcp`, und das installiert uv beim ersten Start selbst.
 
 Flaschenpost ist längst kein Getränkelieferant mehr: Von 16 Oberkategorien sind elf Lebensmittel
@@ -120,6 +122,41 @@ konto.korb_zeigen(konto.warenkorb())
 **Abgeschickt wird der Korb im Shop, von dir.** `konto.py` kennt kein Checkout und sperrt Pfade mit
 `checkout`, `order`, `payment` oder `slot`, bevor eine Anfrage rausgeht. Läuft die Sitzung ab
 (Antwort 401/403), einfach Schritt 1–5 wiederholen; das Anmelde-Cookie hält etwa ein Jahr.
+
+## Zuordnungstabelle: mein Artikel → Flaschenpost-Nummer
+
+Wer denselben Einkauf bei zwei Läden vergleichen oder übertragen will, muss wissen, welcher Artikel
+drüben derselbe ist. `zuordnung.py` macht dafür einen ersten Vorschlag, du prüfst ihn:
+
+```bash
+./zuordnung.py --zip 10115 --list artikel.csv --out zuordnung.csv   # Tabelle bauen
+./zuordnung.py --zip 10115 --check zuordnung.csv                    # gibt es die Nummern noch?
+./zuordnung.py --selftest                                           # ohne Netz
+```
+
+`artikel.csv` hat eine Spalte `name`, dazu möglichst `size` und `id` (Komma oder Semikolon). Ein Name
+je Zeile geht auch, dann fehlt der Größenvergleich. Der erste Lauf liest den ganzen Katalog des Lagers
+und dauert etwa zwei Minuten, danach kommt er sechs Stunden lang aus dem Cache. Ein Auszug:
+
+| name | size | fp_number | fp_name | fp_size | divisor | confidence | note |
+|---|---|---|---|---|---|---|---|
+| Süßkartoffel, 1 Stk. | 1 Stk | 26724 | Süßkartoffeln | 1 Stück | 1 | high | |
+| Mio Mio Mate | 500 ml | 1412 | Mio Mio Mate | 12 x 0,5L (Glas) | 12 | medium | pack is 12x the size |
+| Kitchin Kokosmilch | 400 ml | 21488 | Cookina Kokosmilch | 400ml | 1 | medium | house brand, so this is a substitute; … |
+| Tempeh | 200 g | | | | | none | no match found - that does not prove the shop lacks it |
+
+* **Jede Zeile ist eine Schätzung.** Geprüft wird über Name und Packungsgröße, eine EAN gibt der Shop
+  nicht heraus. Trag bei richtigen Zeilen `yes` in `confirmed` ein und korrigiere falsche Nummern:
+  Bestätigte Zeilen fasst ein neuer Lauf nicht an, alle anderen ordnet er neu zu.
+* **`none` heißt „nicht gefunden", nicht „gibt es nicht".** Ein anderer Name im Regal oder ein
+  Tippfehler im Katalog reicht dafür.
+* **`divisor`** rechnet Einzelflaschen in Kisten um: zwölf Stück deiner Liste sind eine Packung.
+* **`wortlisten.json`** enthält Synonyme („Cannellini" = „Weiße Bohnen"), Marken, Hausmarken und
+  Gebinde-Wörter. Die Hausmarken darin sind die von Knuspr; für einen anderen Laden eine eigene Datei
+  mit `--words` angeben. Ergänzungen gern als Pull Request.
+* **Deine Tabelle gehört dir.** Sie verrät, was du einkaufst, und `zuordnung*.csv` sowie `artikel*.csv`
+  stehen deshalb in der `.gitignore`. Eine fertige Tabelle liegt hier bewusst nicht: Das Repo
+  veröffentlicht Code, keine Daten, und sie wäre ohnehin schnell veraltet.
 
 ## Als MCP-Server (für Claude und andere Assistenten)
 
@@ -252,6 +289,7 @@ prices can be compared across shops (`flaschenpost.py`, read-only). The cart can
 written** — add items, change quantities, remove them (`konto.py`) — by reusing a session from your
 own browser; the login is protected by Cloudflare Turnstile and **this project does not bypass it**,
 nor does it implement checkout: the filled cart is submitted by a human, in the shop.
+`zuordnung.py` matches your own product list to article numbers and writes a CSV for you to review.
 `mcp_server.py` exposes both halves as MCP tools for assistants (catalogue always, cart only with
 `--with-cart`). The point is advocacy: a competitor (Knuspr) runs an official MCP
 server with OAuth and scoped permissions, which lets households automate their shopping while the
@@ -263,7 +301,7 @@ clients appear anyway, so an official API is also the safer option.
 
 Katalog gemessen am 05.12.2026, gegengeprüft an zwei Lagern; Warenkorb im Einsatz seit 11.12.2026.
 Selbsttest: 31 Prüfungen, alle grün (Einheiten-Logik, Normalisierung gegen `fixtures/kaki.json` und
-die Namenssuche, ohne Netz).
+die Namenssuche, ohne Netz), dazu ein eigener für `zuordnung.py`.
 
 Nächste Schritte:
 

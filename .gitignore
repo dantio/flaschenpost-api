@@ -12,3 +12,6 @@ fp-sitzung*
 *sitzung*.txt
 *.swp
 curl*.txt
+# Eigene Listen und Tabellen: verraten, was jemand einkauft.
+artikel*.csv
+zuordnung*.csv
