@@ -14,9 +14,9 @@ Bestätigen heißt: in der Spalte `confirmed` ein „yes" eintragen. Solche Zeil
 Lauf nicht mehr an. Preise stehen nicht in der Tabelle, die wären morgen falsch.
 
 CLI:
-    ./zuordnung.py --zip 10115 --list artikel.csv --out zuordnung.csv
-    ./zuordnung.py --zip 10115 --check zuordnung.csv      gibt es die Nummern noch?
-    ./zuordnung.py --selftest                             ohne Netz
+    ./mapping.py --zip 10115 --list products.csv --out mapping.csv
+    ./mapping.py --zip 10115 --check mapping.csv      gibt es die Nummern noch?
+    ./mapping.py --selftest                             ohne Netz
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ from pathlib import Path
 
 import flaschenpost as fp
 
-WORTLISTEN = Path(__file__).parent / "wortlisten.json"
+WORTLISTEN = Path(__file__).parent / "wordlists.json"
 SPALTEN = ["id", "name", "size", "fp_number", "fp_name", "fp_size", "divisor",
            "confidence", "note", "confirmed", "checked"]
 # „12x1,0 l", „1 Stk.", „500 g" mitten im Namen. Prozentangaben gehören zum Produkt und bleiben.
@@ -306,7 +306,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--check", dest="pruefen", type=Path, metavar="CSV",
                     help="report article numbers that are gone, renamed or sold out")
     ap.add_argument("--words", dest="woerter", type=Path, default=WORTLISTEN, metavar="JSON",
-                    help="word lists (default: wortlisten.json next to this script)")
+                    help="word lists (default: wordlists.json next to this script)")
     ap.add_argument("--selftest", action="store_true", help="run checks without network")
     args = ap.parse_args(argv)
 
